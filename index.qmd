@@ -299,13 +299,17 @@ CSMOKING and SLEEP showed clear associations in the non-spatial models that did 
 
 > The map compares observed HD-THC shop locations with the geographic patterns estimated by the spatial model. Areas with elevated spatial multipliers are locations where the model estimates more shops than would otherwise be expected based on the included explanatory variables.
 
+::: {.column-page}
+
+```{=html}
 <iframe
   src="maps/virginia_hdthc_map.html"
-  width="100%"
-  height="650"
-  style="border: none;"
+  style="width: 100%; aspect-ratio: 4 / 3; border: none;"
   loading="lazy">
 </iframe>
+```
+
+:::
 
 ### Exploring the Interactive Map
 
