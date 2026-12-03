@@ -101,6 +101,7 @@ ul.task-list li input[type="checkbox"] {
   <ul class="collapse">
   <li><a href="#getting-shop-counts" id="toc-getting-shop-counts" class="nav-link" data-scroll-target="#getting-shop-counts">Getting Shop Counts</a></li>
   <li><a href="#neighborhood-data-and-explanatory-variables" id="toc-neighborhood-data-and-explanatory-variables" class="nav-link" data-scroll-target="#neighborhood-data-and-explanatory-variables">Neighborhood Data and Explanatory Variables</a></li>
+  <li><a href="#tableau-retailer-dashboard" id="toc-tableau-retailer-dashboard" class="nav-link" data-scroll-target="#tableau-retailer-dashboard">Tableau Retailer Dashboard</a></li>
   <li><a href="#where-are-virginias-hd-thc-shops" id="toc-where-are-virginias-hd-thc-shops" class="nav-link" data-scroll-target="#where-are-virginias-hd-thc-shops">Where Are Virginia’s HD-THC Shops?</a></li>
   <li><a href="#modeling-approach" id="toc-modeling-approach" class="nav-link" data-scroll-target="#modeling-approach">Modeling approach</a></li>
   <li><a href="#choosing-the-final-model" id="toc-choosing-the-final-model" class="nav-link" data-scroll-target="#choosing-the-final-model">Choosing the Final Model</a></li>
@@ -126,7 +127,7 @@ ul.task-list li input[type="checkbox"] {
 </nav>
     </div>
 <!-- main -->
-<main class="content" id="quarto-document-content" tabindex="-1">
+<main class="content page-columns page-full" id="quarto-document-content" tabindex="-1">
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
@@ -180,7 +181,7 @@ ul.task-list li input[type="checkbox"] {
 <li><strong>Methods:</strong> Multi-source data integration, geospatial matching, statistical modeling, Bayesian inference, and model validation</li>
 <li><strong>Deliverables:</strong> Statewide retailer dataset, interactive geospatial visualization, and policy-oriented research report</li>
 </ul>
-<p><a href="#interactive-map">Explore the Interactive Map</a> | <a href="#data-methods-results">View Methods &amp; Results</a></p>
+<p><a href="#tableau-retailer-dashboard">Tableau Retailer Dashboard</a> | <a href="#interactive-map">Explore the Interactive Map</a> | <a href="#data-methods-results">View Methods &amp; Results</a></p>
 </div>
 </div>
 </section>
@@ -217,7 +218,7 @@ ul.task-list li input[type="checkbox"] {
 <hr>
 </section>
 </section>
-<section id="data-methods-results" class="level2">
+<section id="data-methods-results" class="level2 page-columns page-full">
 <h2 class="anchored" data-anchor-id="data-methods-results">Data, Methods &amp; Results</h2>
 <p>The following few sections will give a brief technical overview on how I went about building the model I ended up using. I’ll also present many of its results, while leaving a more detailed discussion of them for a later section. For readers who aren’t as concerned about the technical backgrounds of this work, and moreso care about the findings this paper presents, I’d recommend skipping ahead to that section.</p>
 <section id="getting-shop-counts" class="level3">
@@ -362,9 +363,60 @@ ul.task-list li input[type="checkbox"] {
 <p><a href="https://www.census.gov/data/developers/data-sets/acs-5year/2024.html">2024 American Community Survey (ACS) five-year estimates</a> provide estimated household counts across 16 annual income brackets in 2024 inflation-adjusted dollars. I converted the top and bottom brackets (high_inc and low_inc) into percentages of total households in each census tract prior to z-score standardizing.</p>
 </section>
 </section>
+<section id="tableau-retailer-dashboard" class="level3 page-columns page-full">
+<h3 class="anchored" data-anchor-id="tableau-retailer-dashboard">Tableau Retailer Dashboard</h3>
+<p>While the <a href="#interactive-map">Interactive Map</a> section also displays retailer locations, the Tableau dashboard below provides a more accessible way to explore their geographic distribution across Virginia’s counties and independent cities, as well as the data sources through which they were identified.</p>
+<p>Selecting a locality in the “Retailers by Locality” bar chart on the right filters and zooms the map to that locality. The “Retailers by Source” chart also updates to display the breakdown of identification sources for the selected locality, allowing for comparisons in retailer counts and data source coverage across Virginia.</p>
+<div class="column-screen-inset">
+<div class="tableauPlaceholder" id="viz1796257863591" style="position: relative">
+    <noscript>
+        <a href="#">
+            <img alt="retailers" src="https://public.tableau.com/static/images/re/retailer_map/retailers/1_rss.png" style="border: none">
+        </a>
+    </noscript>
+
+    <object class="tableauViz" style="display:none;">
+        <param name="host_url" value="https%3A%2F%2Fpublic.tableau.com%2F">
+        <param name="embed_code_version" value="3">
+        <param name="site_root" value="">
+        <param name="name" value="retailer_map/retailers">
+        <param name="tabs" value="no">
+        <param name="toolbar" value="yes">
+        <param name="static_image" value="https://public.tableau.com/static/images/re/retailer_map/retailers/1.png">
+        <param name="animate_transition" value="yes">
+        <param name="display_static_image" value="yes">
+        <param name="display_spinner" value="yes">
+        <param name="display_overlay" value="yes">
+        <param name="display_count" value="yes">
+        <param name="language" value="en-US">
+    </object>
+</div>
+
+<script type="text/javascript">
+    var divElement = document.getElementById('viz1796257863591');
+    var vizElement = divElement.getElementsByTagName('object')[0];
+
+    if (divElement.offsetWidth > 800) {
+        vizElement.style.width = '100%';
+        vizElement.style.height = (divElement.offsetWidth * 0.75) + 'px';
+    } else if (divElement.offsetWidth > 500) {
+        vizElement.style.width = '100%';
+        vizElement.style.height = (divElement.offsetWidth * 0.75) + 'px';
+    } else {
+        vizElement.style.width = '100%';
+        vizElement.style.height = '1027px';
+    }
+
+    var scriptElement = document.createElement('script');
+    scriptElement.src = 'https://public.tableau.com/javascripts/api/viz_v1.js';
+    vizElement.parentNode.insertBefore(scriptElement, vizElement);
+</script>
+</div>
+<p><a href="https://public.tableau.com:9443/views/retailer_map/retailers?:language=en-US&amp;:sid=&amp;:redirect=auth&amp;:display_count=n&amp;:origin=viz_share_link">Open dashboard in Tableau Public</a></p>
+</section>
 <section id="where-are-virginias-hd-thc-shops" class="level3">
 <h3 class="anchored" data-anchor-id="where-are-virginias-hd-thc-shops">Where Are Virginia’s HD-THC Shops?</h3>
-<p>Before examining which neighborhood characteristics were associated with HD-THC retailers, I looked into their geographic distribution across Virginia census tracts. To see this distribution of shops mapped out, continue to the <a href="#interactive-map">Interactive Map</a> section.</p>
+<p>While the Tableau dashboard provides a descriptive overview of retailer distribution across Virginia, I wanted to more formally assess the extent to which shop counts were geographically clustered across census tracts.</p>
 <p>An initial <a href="https://doc.esri.com/en/arcgis-pro/latest/tool-reference/spatial-statistics/h-how-spatial-autocorrelation-moran-s-i-spatial-st.html">Moran’s I test</a> found evidence of positive spatial autocorrelation in raw shop counts (pseudo-p = 0.001). In other words, neighboring census tracts tended to have more similar shop counts than would be expected under the spatial-randomization null hypothesis (which would have shops locate completely randomly across the state).</p>
 <p>Initial clustering doesn’t necessarily imply that shops are locating near each other because of shared neighborhood characteristics. Differences in population, business activity, and other factors may also produce geographic patterns in shop counts. In order to look at these relationships while accounting for the remaining geographic variation, I turned to spatial count modeling.</p>
 </section>
