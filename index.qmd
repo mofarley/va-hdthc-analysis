@@ -24,6 +24,7 @@ format:
 - **Deliverables:** Statewide retailer dataset, interactive
   geospatial visualization, and policy-oriented research report
 
+[Tableau Retailer Dashboard](#tableau-retailer-dashboard) |
 [Explore the Interactive Map](#interactive-map) |
 [View Methods & Results](#data-methods-results)
 :::
@@ -124,9 +125,69 @@ The Department of Housing and Urban Development's [Aggregated USPS Administrativ
 
 [2024 American Community Survey (ACS) five-year estimates](https://www.census.gov/data/developers/data-sets/acs-5year/2024.html) provide estimated household counts across 16 annual income brackets in 2024 inflation-adjusted dollars. I converted the top and bottom brackets (high_inc and low_inc) into percentages of total households in each census tract prior to z-score standardizing.
 
+### Tableau Retailer Dashboard
+
+While the [Interactive Map](#interactive-map) section also displays retailer locations, the Tableau dashboard below provides a more accessible way to explore their geographic distribution across Virginia's counties and independent cities, as well as the data sources through which they were identified.
+
+Selecting a locality in the "Retailers by Locality" bar chart on the right filters and zooms the map to that locality. The "Retailers by Source" chart also updates to display the breakdown of identification sources for the selected locality, allowing for comparisons in retailer counts and data source coverage across Virginia.
+
+::: {.column-screen-inset}
+
+```{=html}
+<div class='tableauPlaceholder' id='viz1796257863591' style='position: relative'>
+    <noscript>
+        <a href='#'>
+            <img alt='retailers'
+                 src='https://public.tableau.com/static/images/re/retailer_map/retailers/1_rss.png'
+                 style='border: none' />
+        </a>
+    </noscript>
+
+    <object class='tableauViz' style='display:none;'>
+        <param name='host_url' value='https%3A%2F%2Fpublic.tableau.com%2F' />
+        <param name='embed_code_version' value='3' />
+        <param name='site_root' value='' />
+        <param name='name' value='retailer_map/retailers' />
+        <param name='tabs' value='no' />
+        <param name='toolbar' value='yes' />
+        <param name='static_image' value='https://public.tableau.com/static/images/re/retailer_map/retailers/1.png' />
+        <param name='animate_transition' value='yes' />
+        <param name='display_static_image' value='yes' />
+        <param name='display_spinner' value='yes' />
+        <param name='display_overlay' value='yes' />
+        <param name='display_count' value='yes' />
+        <param name='language' value='en-US' />
+    </object>
+</div>
+
+<script type='text/javascript'>
+    var divElement = document.getElementById('viz1796257863591');
+    var vizElement = divElement.getElementsByTagName('object')[0];
+
+    if (divElement.offsetWidth > 800) {
+        vizElement.style.width = '100%';
+        vizElement.style.height = (divElement.offsetWidth * 0.75) + 'px';
+    } else if (divElement.offsetWidth > 500) {
+        vizElement.style.width = '100%';
+        vizElement.style.height = (divElement.offsetWidth * 0.75) + 'px';
+    } else {
+        vizElement.style.width = '100%';
+        vizElement.style.height = '1027px';
+    }
+
+    var scriptElement = document.createElement('script');
+    scriptElement.src = 'https://public.tableau.com/javascripts/api/viz_v1.js';
+    vizElement.parentNode.insertBefore(scriptElement, vizElement);
+</script>
+```
+
+:::
+
+[Open dashboard in Tableau Public](https://public.tableau.com:9443/views/retailer_map/retailers?:language=en-US&:sid=&:redirect=auth&:display_count=n&:origin=viz_share_link)
+
 ### Where Are Virginia's HD-THC Shops?
 
-Before examining which neighborhood characteristics were associated with HD-THC retailers, I looked into their geographic distribution across Virginia census tracts. To see this distribution of shops mapped out, continue to the [Interactive Map](#interactive-map) section.
+While the Tableau dashboard provides a descriptive overview of retailer distribution across Virginia, I wanted to more formally assess the extent to which shop counts were geographically clustered across census tracts.
 
 An initial [Moran's I test](https://doc.esri.com/en/arcgis-pro/latest/tool-reference/spatial-statistics/h-how-spatial-autocorrelation-moran-s-i-spatial-st.html) found evidence of positive spatial autocorrelation in raw shop counts (pseudo-p = 0.001). In other words, neighboring census tracts tended to have more similar shop counts than would be expected under the spatial-randomization null hypothesis (which would have shops locate completely randomly across the state).
 
