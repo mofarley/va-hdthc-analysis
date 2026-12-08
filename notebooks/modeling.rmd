@@ -1,0 +1,1056 @@
+```{r}
+library(sf)
+library(INLA)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(tibble)
+```
+
+low_inc < 25k
+
+high_inc > 150k
+
+covars = (('BINGE', 'CSMOKING', 'SLEEP', 'CHECKUP', 'log_bus_vac', 'activ_any', 'log_TotalPop18plus', 'log_ams_bus',
+ 'low_inc', 'high_inc'))
+
+ ## Load Data and make sure it looks good
+
+```{r}
+gdf <- read_sf("/Users/mosesfarley/Desktop/Spring26/GIS/tobacco_outlets/docs/shapefiles/raw/gdf_z_v2.gpkg")
+```
+
+Make sure the observations are in a stable order
+```{r}
+gdf <- gdf[order(gdf$geoid), ]
+
+gdf$spatial_id <- seq_len(nrow(gdf))
+```
+
+verify that GEOIDs are unique
+```{r}
+stopifnot(!anyDuplicated(gdf$geoid))
+```
+
+make sure your offset is finite
+```{r}
+summary(gdf$log_ams_bus)
+sum(!is.finite(gdf$log_ams_bus))
+```
+
+> r$> summary(gdf$log_ams_bus)
+   Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+  0.000   3.555   4.369   4.303   5.220   7.696 
+
+> r$> sum(!is.finite(gdf$log_ams_bus))
+[1] 0
+
+## Build Queen adjacency graph
+```{r}
+library(spdep)
+nb <- poly2nb(gdf)
+summary(nb)
+```
+Neighbour list object:
+Number of regions: 2148 
+Number of nonzero links: 12966 
+Percentage nonzero weights: 0.2810202 
+Average number of links: 6.036313 
+2 disjoint connected subgraphs
+Link number distribution:
+
+  1   2   3   4   5   6   7   8   9  10  11  12  13  14  15 
+  1  33 120 267 468 463 376 213 118  49  24  11   2   2   1 
+1 least connected region:
+2 with 1 link
+1 most connected region:
+582 with 15 links
+
+```{r}
+#nb2INLA("queen_v2.graph", nb)
+
+queen_graph <- inla.read.graph("queen_v2.graph")
+
+summary(queen_graph)
+```
+
+>    summary(queen_graph)
+        n =  2148 
+        ncc =  2 
+        nnbs = (names)   1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 
+               (count)    1  33 120 267 468 463 376 213 118  49  24  11   2   2   1
+
+### Non-spatial Poisson using INLA
+
+```{r}
+pois_inla <- inla(
+  count ~
+    BINGE +
+    CSMOKING +
+    SLEEP +
+    ACCESS2 +
+    CHECKUP +
+    log_bus_vac +
+    activ_any +
+    log_TotalPop18plus +
+    high_inc +
+    low_inc +
+    log_ams_bus,
+  family = "poisson",
+  data = gdf,
+  offset = log_ams_bus,
+  control.predictor = list(
+    compute = TRUE
+  ),
+  control.compute = list(
+    dic = TRUE,
+    waic = TRUE,
+    cpo = TRUE,
+    config = TRUE
+  )
+)
+```
+
+```{r}
+summary(pois_inla)
+```
+
+r$> summary(pois_inla)
+Time used:
+    Pre = 0.721, Running = 0.74, Post = 0.0309, Total = 1.49 
+Fixed effects:
+                     mean    sd 0.025quant 0.5quant 0.975quant   mode kld
+(Intercept)        -3.395 0.144     -3.676   -3.395     -3.113 -3.395   0
+BINGE               0.076 0.046     -0.014    0.076      0.165  0.076   0
+CSMOKING            0.185 0.050      0.087    0.185      0.283  0.185   0
+SLEEP              -0.081 0.034     -0.147   -0.081     -0.015 -0.081   0
+ACCESS2            -0.053 0.045     -0.142   -0.053      0.035 -0.053   0
+CHECKUP             0.086 0.047     -0.007    0.086      0.179  0.086   0
+log_bus_vac         0.020 0.025     -0.029    0.020      0.069  0.020   0
+activ_any          -0.037 0.020     -0.077   -0.037      0.002 -0.037   0
+log_TotalPop18plus  0.183 0.026      0.132    0.183      0.233  0.183   0
+high_inc           -0.298 0.041     -0.378   -0.298     -0.218 -0.298   0
+low_inc            -0.001 0.034     -0.068   -0.001      0.066 -0.001   0
+log_ams_bus        -0.319 0.029     -0.376   -0.319     -0.263 -0.319   0
+
+Deviance Information Criterion (DIC) ...............: 5131.25
+Deviance Information Criterion (DIC, saturated) ....: 2644.38
+Effective number of parameters .....................: 11.98
+
+Watanabe-Akaike information criterion (WAIC) ...: 5137.79
+Effective number of parameters .................: 18.25
+
+Marginal log-Likelihood:  -2633.72 
+CPO, PIT is computed 
+Posterior summaries for the linear predictor and the fitted values are computed
+(Posterior marginals needs also 'control.compute=list(return.marginals.predictor=TRUE)')
+
+#### Non-spatial Poisson IRR checks
+
+```{r}
+irr_table_publication_1 <- pois_inla$summary.fixed %>%
+  as.data.frame() %>%
+  rownames_to_column("Variable") %>%
+  filter(Variable != "(Intercept)") %>%
+  transmute(
+    Variable,
+    IRR = exp(mean),
+    `95% CrI` = paste0(
+      sprintf("%.3f", exp(`0.025quant`)),
+      "–",
+      sprintf("%.3f", exp(`0.975quant`))
+    )
+  ) %>%
+  mutate(
+    IRR = round(IRR, 3)
+  )
+
+print(irr_table_publication_1)
+```
+    print(irr_table_publication_1)
+             Variable   IRR     95% CrI
+1               BINGE 1.079 0.986–1.180
+2            CSMOKING 1.203 1.091–1.327
+3               SLEEP 0.922 0.863–0.985
+4             ACCESS2 0.948 0.868–1.036
+5             CHECKUP 1.090 0.993–1.196
+6         log_bus_vac 1.021 0.972–1.072
+7           activ_any 0.963 0.926–1.002
+8  log_TotalPop18plus 1.200 1.142–1.262
+9            high_inc 0.743 0.685–0.804
+10            low_inc 0.999 0.934–1.068
+11        log_ams_bus 0.727 0.687–0.769
+
+### Build Poisson + BYM2 model
+
+```{r}
+poisson_bym2 <- inla(
+  count ~
+    BINGE + CSMOKING +
+    ACCESS2 + SLEEP + CHECKUP + log_bus_vac + activ_any + log_TotalPop18plus +
+    low_inc + high_inc + log_ams_bus +
+    f(
+      spatial_id,
+      model = "bym2",
+      graph = queen_graph,
+      scale.model = TRUE,
+      hyper = list(
+        prec = list(
+          prior = "pc.prec",
+          param = c(1, 0.01)
+        ),
+        phi = list(
+          prior = "pc",
+          param = c(0.5, 0.5)
+        )
+      )
+    ),
+  family = "poisson",
+  data = gdf,
+  offset = log_ams_bus,
+  control.predictor = list(compute = TRUE),
+  control.compute = list(
+    dic = TRUE,
+    waic = TRUE,
+    cpo = TRUE,
+    config = TRUE
+  )
+)
+```
+
+```{r}
+summary(poisson_bym2_2)
+```
+
+r$> summary(poisson_bym2_2)
+Time used:
+    Pre = 8.17, Running = 1.71, Post = 0.275, Total = 10.2 
+Fixed effects:
+                     mean    sd 0.025quant 0.5quant 0.975quant   mode kld
+(Intercept)        -3.662 0.176     -4.010   -3.661     -3.318 -3.661   0
+BINGE               0.092 0.070     -0.045    0.093      0.228  0.093   0
+CSMOKING            0.063 0.071     -0.076    0.063      0.202  0.063   0
+ACCESS2             0.047 0.061     -0.071    0.047      0.167  0.047   0
+SLEEP               0.015 0.052     -0.087    0.015      0.118  0.015   0
+CHECKUP             0.101 0.071     -0.040    0.101      0.241  0.101   0
+log_bus_vac         0.018 0.032     -0.045    0.018      0.082  0.018   0
+activ_any          -0.022 0.025     -0.072   -0.022      0.027 -0.022   0
+log_TotalPop18plus  0.175 0.031      0.115    0.175      0.236  0.175   0
+low_inc            -0.033 0.043     -0.118   -0.033      0.052 -0.033   0
+high_inc           -0.161 0.062     -0.282   -0.161     -0.039 -0.161   0
+log_ams_bus        -0.296 0.036     -0.366   -0.296     -0.226 -0.296   0
+
+Random effects:
+  Name    Model
+    spatial_id BYM2 model
+
+Model hyperparameters:
+                          mean    sd 0.025quant 0.5quant 0.975quant  mode
+Precision for spatial_id 3.247 0.457      2.459    3.210      4.253 3.127
+Phi for spatial_id       0.205 0.092      0.068    0.191      0.422 0.159
+
+Deviance Information Criterion (DIC) ...............: 4903.98
+Deviance Information Criterion (DIC, saturated) ....: 2417.11
+Effective number of parameters .....................: 408.94
+
+Watanabe-Akaike information criterion (WAIC) ...: 4921.35
+Effective number of parameters .................: 351.30
+
+Marginal log-Likelihood:  -1874.77
+
+### Build non-spatial NB model
+
+```{r}
+nb_inla <- inla(
+  count ~
+    BINGE +
+    CSMOKING +
+    SLEEP +
+    ACCESS2 +
+    CHECKUP +
+    log_bus_vac +
+    activ_any +
+    log_TotalPop18plus +
+    low_inc +
+    high_inc +
+    log_ams_bus,
+  family = "nbinomial",
+  data = gdf,
+  offset = log_ams_bus,
+  control.predictor = list(
+    compute = TRUE
+  ),
+  control.compute = list(
+    dic = TRUE,
+    waic = TRUE,
+    cpo = TRUE,
+    config = TRUE
+  )
+)
+```
+
+```{r}
+summary(nb_inla)
+```
+
+r$> summary(nb_inla)
+Time used:
+    Pre = 0.59, Running = 0.471, Post = 0.0538, Total = 1.11 
+Fixed effects:
+                     mean    sd 0.025quant 0.5quant 0.975quant   mode kld
+(Intercept)        -3.536 0.174     -3.879   -3.536     -3.195 -3.536   0
+BINGE               0.119 0.049      0.022    0.119      0.215  0.119   0
+CSMOKING            0.158 0.056      0.047    0.158      0.269  0.158   0
+SLEEP              -0.085 0.040     -0.164   -0.085     -0.007 -0.085   0
+CHECKUP             0.117 0.045      0.029    0.117      0.205  0.117   0
+log_bus_vac         0.006 0.032     -0.056    0.007      0.069  0.007   0
+activ_any          -0.036 0.026     -0.086   -0.036      0.014 -0.036   0
+log_TotalPop18plus  0.183 0.031      0.122    0.183      0.243  0.183   0
+low_inc             0.002 0.042     -0.080    0.002      0.083  0.002   0
+high_inc           -0.307 0.050     -0.404   -0.307     -0.209 -0.307   0
+log_ams_bus        -0.290 0.036     -0.360   -0.290     -0.219 -0.290   0
+
+Model hyperparameters:
+                                                       mean    sd 0.025quant 0.5quant 0.975quant mode
+size for the nbinomial observations (1/overdispersion) 3.04 0.424       2.33     2.99       3.98 2.91
+
+Deviance Information Criterion (DIC) ...............: 5022.99
+Deviance Information Criterion (DIC, saturated) ....: -83545110.91
+Effective number of parameters .....................: 11.99
+
+Watanabe-Akaike information criterion (WAIC) ...: 5023.39
+Effective number of parameters .................: 12.24
+
+Marginal log-Likelihood:  -2575.16 
+CPO, PIT is computed 
+Posterior summaries for the linear predictor and the fitted values are computed
+(Posterior marginals needs also 'control.compute=list(return.marginals.predictor=TRUE)')
+
+```{r}
+nb_inla$summary.hyperpar
+```
+
+r$> nb_inla$summary.hyperpar
+                                                           mean        sd 0.025quant 0.5quant 0.975quant     mode
+size for the nbinomial observations (1/overdispersion) 3.036199 0.4235987   2.331167 2.993004   3.984388 2.912794
+
+#### Add non-spat NB results to output GDF
+
+nb_\*_ns = non-spatial
+```{r}
+# gdf_update <- read_sf("va_tracts_vape_data_with_results.gpkg")
+mu_nb_ns <- nb_inla$summary.fitted.values$mean
+
+# NB variance = mu + mu^2 / size
+size_nb_ns <- nb_inla$summary.hyperpar[
+  "size for the nbinomial observations (1/overdispersion)",
+  "mean"
+]
+
+pearson_nb_ns <- (gdf$count - mu_nb_ns) /
+  sqrt(mu_nb_ns + mu_nb_ns^2 / size_nb_ns)
+
+# TODO write both of those nb_ns
+
+gdf_update$mu_nb_ns <- mu_nb_ns
+gdf_update$pearson_nb_ns <- pearson_nb_ns
+
+st_write(gdf_update, "va_tracts_vape_data_with_results.gpkg", append = FALSE)
+```
+
+### 3. Build NB+BYM2 model
+```{r}
+nb_bym2 <- inla(
+  count ~
+    BINGE +
+    CSMOKING +
+    SLEEP +
+    ACCESS2 +
+    CHECKUP +
+    log_bus_vac +
+    activ_any +
+    log_TotalPop18plus +
+    low_inc +
+    high_inc +
+    log_ams_bus,
+    f(
+      spatial_id,
+      model = "bym2",
+      graph = queen_graph,
+      scale.model = TRUE,
+      hyper = list(
+        prec = list(
+          prior = "pc.prec",
+          param = c(1, 0.01)
+        ),
+        phi = list(
+          prior = "pc",
+          param = c(0.5, 0.5)
+        )
+      )
+    ),
+
+  family = "nbinomial",
+
+  data = gdf,
+
+  offset = log_ams_bus,
+
+  control.predictor = list(
+    compute = TRUE
+  ),
+
+  control.compute = list(
+    dic = TRUE,
+    waic = TRUE,
+    cpo = TRUE,
+    config = TRUE
+  )
+)
+```
+
+```{r}
+summary(nb_bym2)
+```
+
+r$> summary(nb_bym2)
+Time used:
+    Pre = 0.589, Running = 0.473, Post = 0.0459, Total = 1.11 
+Fixed effects:
+                     mean    sd 0.025quant 0.5quant 0.975quant   mode kld
+(Intercept)        -3.536 0.174     -3.879   -3.536     -3.195 -3.536   0
+BINGE               0.119 0.049      0.022    0.119      0.215  0.119   0
+CSMOKING            0.158 0.056      0.047    0.158      0.269  0.158   0
+SLEEP              -0.085 0.040     -0.164   -0.085     -0.007 -0.085   0
+CHECKUP             0.117 0.045      0.029    0.117      0.205  0.117   0
+log_bus_vac         0.006 0.032     -0.056    0.007      0.069  0.007   0
+activ_any          -0.036 0.026     -0.086   -0.036      0.014 -0.036   0
+log_TotalPop18plus  0.183 0.031      0.122    0.183      0.243  0.183   0
+low_inc             0.002 0.042     -0.080    0.002      0.083  0.002   0
+high_inc           -0.307 0.050     -0.404   -0.307     -0.209 -0.307   0
+log_ams_bus        -0.290 0.036     -0.360   -0.290     -0.219 -0.290   0
+
+Model hyperparameters:
+                                                       mean    sd 0.025quant 0.5quant 0.975quant mode
+size for the nbinomial observations (1/overdispersion) 3.04 0.424       2.33     2.99       3.98 2.91
+
+Deviance Information Criterion (DIC) ...............: 5022.99
+Deviance Information Criterion (DIC, saturated) ....: -84135934.24
+Effective number of parameters .....................: 11.99
+
+Watanabe-Akaike information criterion (WAIC) ...: 5023.39
+Effective number of parameters .................: 12.24
+
+Marginal log-Likelihood:  -2575.16 
+CPO, PIT is computed 
+Posterior summaries for the linear predictor and the fitted values are computed
+(Posterior marginals needs also 'control.compute=list(return.marginals.predictor=TRUE)')
+
+## Model analysis
+
+### Check Poisson+BYM2 residual overdispersion
+After allowing each tract's expected count to vary spatially through BYM2, do the 
+observations still vary considerably more than the Poisson likelihood expects?
+
+The spatial random effect itself creates additional marginal variation, and you're using 
+estimated posterior fitted values rather than fixed fitted means.
+
+#### Pearson dispersion: use carefully
+
+```{r}
+mu <- poisson_bym2_2$summary.fitted.values$mean
+
+pearson <- (gdf$count - mu) / sqrt(mu)
+
+sum_pearson_sq <- sum(pearson^2)
+
+sum_pearson_sq
+
+mean(pearson^2)
+```
+
+[1] 1301.181
+[1] 0.605764
+
+##### ::: notes
+
+The problem is that these are in-sample posterior fitted values that include the BYM2 latent effect. 
+The spatial random effect was estimated partly from the very observations whose residuals you're calculating
+(e.g., BYM2 spatial + iid random effect structure appears to have absorbed the excess variance that showed up as 
+overdispersion in your earlier non-spatial Poisson check). 
+Consequently, the spatial effect can absorb a lot of observation-to-observation variation and make ordinary Pearson 
+residuals look artificially small.
+
+#### PIT histogram
+**Skipped due to CPO failures**
+
+#### CPO (sum(-log(CPO))): useful but not dispersion test 
+
+```{r}
+sum(-log(poisson_bym2_2$cpo$cpo))
+
+sum(-log(nb_bym2$cpo$cpo))
+```
+
+r$> sum(-log(poisson_bym2_2$cpo$cpo))
+ 
+    sum(-log(nb_bym2$cpo$cpo))
+[1] 4208.015
+[1] 2511.697
+
+**Conditional Predictive Ordinate (CPO)** for an observation is the predicted probability of observing its actual value,
+given all other observations in the dataset. It is essentially a Bayesian version of leave-one-out cross-validation.
+
+##### More CPO checks (If high failures, **skip this section**)
+
+```{r}
+sum(poisson_bym2_2$cpo$failure > 0)
+sum(nb_bym2$cpo$failure > 0)
+```
+
+r$> sum(poisson_bym2_2$cpo$failure > 0)
+    sum(nb_bym2$cpo$failure > 0)
+[1] 2040
+[1] 0
+
+```{r}
+table(poisson_bym2$cpo$failure > 0)
+table(nb_bym2$cpo$failure > 0)
+
+### Compare DIC and WAIC for Poisson+BYM2 vs. NB vs. NB+BYM2
+```{r}
+poisson_bym2_2$dic$dic
+nb_inla$dic$dic
+nb_bym2$dic$dic
+
+poisson_bym2_2$waic$waic
+nb_inla$waic$waic
+nb_bym2$waic$waic
+```
+
+r$> poisson_bym2_2$dic$dic
+    nb_inla$dic$dic
+    nb_bym2$dic$dic
+ 
+    poisson_bym2_2$waic$waic
+    nb_inla$waic$waic
+    nb_bym2$waic$waic
+[1] 4903.901
+[1] 5022.987
+[1] 5022.987
+[1] 4921.211
+[1] 5023.389
+[1] 5023.389
+
+Inspect the WAIC components, not just the total
+```{r}
+poisson_bym2_2$waic
+nb_bym2$waic
+```
+> poisson_bym2_2$waic
+$waic
+[1] 4924.771
+
+$p.eff
+[1] 353.3334
+
+> nb_bym2$waic
+$waic
+[1] 5064.654
+
+$p.eff
+[1] 11.02985
+$p.eff represents the estimated effective number of parameters (or Bayesian model complexity) used in calculating
+the Widely Applicable Information Criterion (WAIC).
+
+### Calculate comparable residuals from both Poisson+BYM2 and NB+BYM2 and run Moran's I on them
+
+Create Row-Standardized Spatial Weights Matrix (style = "W")
+```{r}
+library(ggplot2)
+# zero.policy = TRUE ensures isolat tracts with 0 neighbors don't break the code
+lw <- nb2listw(nb, style = "W", zero.policy = TRUE)
+```
+
+posterior-mean fitted values
+```{r}
+mu_pois <- poisson_bym2_2$summary.fitted.values$mean
+mu_nb   <- nb_bym2$summary.fitted.values$mean
+
+pearson_pois <- (gdf$count - mu_pois) / sqrt(mu_pois)
+
+# NB variance = mu + mu^2 / size
+size_nb <- nb_bym2$summary.hyperpar[
+  "size for the nbinomial observations (1/overdispersion)",
+  "mean"
+]
+
+pearson_nb <- (gdf$count - mu_nb) /
+  sqrt(mu_nb + mu_nb^2 / size_nb)
+```
+
+```{r}
+# Extract the posterior Standard Deviation of the fitted values (mu_i)
+sd_pois <- poisson_bym2_2$summary.fitted.values$sd
+```
+
+```{r}
+# 1. Attach fitted values and residuals to sf object
+gdf$mu_pois      <- mu_pois
+gdf$mu_nb        <- mu_nb
+gdf$pearson_pois <- pearson_pois
+gdf$pearson_nb   <- pearson_nb
+
+# 2. Overwrite the GeoPackage or save to a new file
+#st_write(gdf, "bym_results.gpkg", append = FALSE)
+```
+
+Compute Formal Moran's I Statistics on Pearson Residuals
+```{r}
+moran_pois <- moran.test(pearson_pois, lw, zero.policy = TRUE)
+moran_nb   <- moran.test(pearson_nb, lw, zero.policy = TRUE)
+
+print(moran_pois)
+print(moran_nb)
+```
+
+        Moran I test under randomisation
+
+data:  pearson_pois  
+weights: lw    
+
+Moran I statistic standard deviate = 1.0449, p-value = 0.148
+alternative hypothesis: greater
+sample estimates:
+Moran I statistic       Expectation          Variance 
+     0.0128676169     -0.0004657662      0.0001628325 
+
+
+        Moran I test under randomisation
+
+data:  pearson_nb  
+weights: lw    
+
+Moran I statistic standard deviate = 2.4088, p-value = 0.008003
+alternative hypothesis: greater
+sample estimates:
+Moran I statistic       Expectation          Variance 
+     0.0302440716     -0.0004657662      0.0001625419 
+
+**Conclusion**: Based on outputs, it looks like BYM2 is working in capturing spatial autocorrelation.
+
+### Posterior Predictive Check (PPC)
+
+"In Bayesian modeling (like INLA), fitting a model gives you a posterior distribution over all the 
+parameters—the overall baseline, spatial random effects, regression coefficients, and overdispersion. 
+A posterior predictive check works by using those estimated parameters to simulate brand-new, 
+hypothetical datasets ($\tilde{Y}$) and then checking if those simulated datasets look like your actual
+observed vape store counts ($Y$)."
+
+Draw posterior samples
+```{r}
+set.seed(123)
+
+pois_samples <- inla.posterior.sample(
+  500,
+  poisson_bym2_2,
+  seed = 123
+)
+
+nb_samples <- inla.posterior.sample(
+  500,
+  nb_bym2,
+  seed = 123
+)
+```
+
+Fix offset for ppc
+```{r}
+eta_pois <- inla.posterior.sample.eval(
+  function() Predictor,
+  pois_samples
+)
+
+mu_pois_no_offset <- rowMeans(exp(eta_pois))
+
+mu_pois_with_offset <- rowMeans(
+  exp(eta_pois + gdf$log_ams_bus)
+)
+
+summary(mu_pois_no_offset)
+summary(mu_pois_with_offset)
+
+summary(poisson_bym2_2$summary.fitted.values$mean)
+```
+
+    summary(mu_pois_no_offset)
+    summary(mu_pois_with_offset)
+ 
+    summary(poisson_bym2_2$summary.fitted.values$mean)
+     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. 
+ 0.008814  0.327149  0.671868  1.010136  1.296907 11.388969 
+     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. 
+8.800e-03 1.206e+01 5.702e+01 3.197e+02 2.251e+02 2.299e+04 
+     Min.   1st Qu.    Median      Mean   3rd Qu.      Max. 
+ 0.008416  0.326213  0.675408  1.010278  1.292277 11.354382 
+
+Generate replicated datasets from each model. first for poisson
+
+```{r}
+ppc_fun_pois <- function() {
+
+  mu <- exp(Predictor)
+
+  yrep <- rpois(
+    length(mu),
+    lambda = mu
+  )
+
+  c(
+    total = sum(yrep),
+    variance = var(yrep),
+    q90 = unname(quantile(yrep, 0.90)),
+    q95 = unname(quantile(yrep, 0.95)),
+    max = max(yrep),
+    `0`  = sum(yrep == 0),
+    `1`  = sum(yrep == 1),
+    `2`  = sum(yrep == 2),
+    `3`  = sum(yrep == 3),
+    `4`  = sum(yrep == 4),
+    `5` = sum(yrep == 5),
+    `6`  = sum(yrep == 6),
+    `7`  = sum(yrep == 7),
+    `8+` = sum(yrep >= 8)
+  )
+}
+
+pois_ppc <- inla.posterior.sample.eval(
+  ppc_fun_pois,
+  pois_samples
+)
+```
+
+Predictor is already giving you the relevant linear predictor for the observations. INLA's posterior-sampling 
+documentation describes Predictor as the sampled linear predictor, and the offset is incorporated into the model's 
+predictor structure. Adding gdf$log_ams_bus again inflated thee means enormously.
+
+For the NB model, also need the posterior-sampled size parameter. INLA's NB parameterization 
+uses size = 1 / overdispersion.
+
+```{r}
+nb_size_idx <- which(
+  rownames(nb_bym2$summary.hyperpar) ==
+    "size for the nbinomial observations (1/overdispersion)"
+)
+
+nb_size_idx
+```
+> [1] 1
+
+generate the NB replications
+```{r}
+ppc_fun_nb <- function() {
+
+  mu <- exp(Predictor)
+
+  size <- theta[nb_size_idx]
+
+  yrep <- rnbinom(
+    length(mu),
+    size = size,
+    mu = mu
+  )
+
+  c(
+    total = sum(yrep),
+    variance = var(yrep),
+    q90 = unname(quantile(yrep, 0.90)),
+    q95 = unname(quantile(yrep, 0.95)),
+    max = max(yrep),
+    `0`  = sum(yrep == 0),
+    `1`  = sum(yrep == 1),
+    `2`  = sum(yrep == 2),
+    `3`  = sum(yrep == 3),
+    `4`  = sum(yrep == 4),
+    `5` = sum(yrep == 5),
+    `6`  = sum(yrep == 6),
+    `7`  = sum(yrep == 7),
+    `8+` = sum(yrep >= 8)
+  )
+}
+
+nb_ppc <- inla.posterior.sample.eval(
+  ppc_fun_nb,
+  nb_samples
+)
+```
+
+#### Compare the replicated distributions with the observed data
+
+calculate the observed statistics
+```{r}
+obs_stats <- c(
+  total = sum(gdf$count),
+  variance = var(gdf$count),
+  q90 = unname(quantile(gdf$count, 0.90)),
+  q95 = unname(quantile(gdf$count, 0.95)),
+  max = max(gdf$count),
+  `0`  = sum(gdf$count == 0),
+  `1`  = sum(gdf$count == 1),
+  `2`  = sum(gdf$count == 2),
+  `3`  = sum(gdf$count == 3),
+  `4`  = sum(gdf$count == 4),
+  `5` = sum(gdf$count == 5),
+  `6` = sum(gdf$count == 6),
+  `7` = sum(gdf$count == 7),
+  `8+` = sum(gdf$count >= 8)
+)
+```
+
+make a compact comparison table
+```{r}
+ppc_summary <- function(ppc, observed) {
+
+  data.frame(
+    observed = observed,
+    pred_mean = apply(ppc, 1, mean),
+    pred_median = apply(ppc, 1, median),
+    lower_95 = apply(ppc, 1, quantile, 0.025),
+    upper_95 = apply(ppc, 1, quantile, 0.975),
+    p_upper = rowMeans(
+      sweep(ppc, 1, observed, ">=")
+    )
+  )
+}
+pois_summary <- ppc_summary(pois_ppc, obs_stats)
+nb_summary   <- ppc_summary(nb_ppc, obs_stats)
+
+pois_summary
+nb_summary
+```
+- *p_upper* is the proportion of simulated datasets where the model-generated statistic was greater than or equal to 
+your real observed statistic.
+- n_ge = number greater than or equal to
+
+> pois_summary
+            observed   pred_mean pred_median    lower_95    upper_95 p_upper
+total    2113.000000 2174.530000 2173.000000 2039.000000 2310.150000   0.820
+variance    2.205137    2.492068    2.487869    2.141534    2.931858   0.942
+q90         3.000000    3.000000    3.000000    3.000000    3.000000   1.000
+q95         4.000000    4.006000    4.000000    4.000000    4.000000   1.000
+max        13.000000   15.376000   15.000000   11.000000   24.000000   0.840
+0        1155.000000 1116.506000 1116.000000 1070.000000 1166.000000   0.062
+1         476.000000  519.806000  521.500000  476.475000  562.000000   0.978
+2         231.000000  242.476000  242.000000  212.000000  273.000000   0.758
+3         126.000000  120.386000  120.000000   99.000000  142.000000   0.320
+4          81.000000   63.674000   63.000000   48.000000   80.000000   0.024
+5          39.000000   35.202000   35.000000   25.000000   47.000000   0.260
+6          20.000000   20.186000   20.000000   11.000000   29.000000   0.542
+7          10.000000   11.618000   11.000000    5.000000   19.000000   0.742
+8+         10.000000   18.146000   18.000000   11.000000   27.000000   0.988
+
+> nb_summary
+            observed   pred_mean pred_median    lower_95    upper_95 p_upper
+total    2113.000000 2145.112000 2143.500000 1987.000000 2317.000000   0.648
+variance    2.205137    2.615574    2.565385    2.104682    3.333142   0.930
+q90         3.000000    3.000000    3.000000    3.000000    3.000000   1.000
+q95         4.000000    4.007300    4.000000    4.000000    4.000000   0.998
+max        13.000000   17.462000   16.000000   12.000000   29.000000   0.916
+0        1155.000000 1135.290000 1135.000000 1075.475000 1195.525000   0.262
+1         476.000000  513.906000  514.500000  473.475000  558.000000   0.968
+2         231.000000  237.802000  237.000000  208.950000  266.525000   0.670
+3         126.000000  116.004000  116.000000   95.000000  136.000000   0.170
+4          81.000000   60.902000   61.000000   46.000000   77.000000   0.008
+5          39.000000   33.348000   33.000000   22.000000   45.000000   0.184
+6          20.000000   19.412000   19.000000   11.000000   29.000000   0.464
+7          10.000000   11.340000   11.000000    5.000000   19.000000   0.682
+8+         10.000000   19.996000   20.000000   11.000000   30.000000   0.996
+
+*ppc_summary notes*: PPCs demonstrate that both BYM2 spatial models accurately replicate the lower count
+distribution (0 to 3 stores, representing >92% of tracts), with observed counts falling comfortably within the 95% posterior credible
+intervals. For extreme spatial clusters ($\ge 8$ stores), both specifications display heavy-tail behavior, overestimating the 
+frequency of extreme high-count tracts (observed: 10 tracts; Poisson BYM2 mean: 23.9; NB BYM2 mean: 31.5). However, the spatial 
+BYM2 random effects effectively absorb the underlying spatial autocorrelation while preserving individual parameter inference.
+
+calc lower-tail predictive probability too or $p_lower$(variance)
+```{r}
+mean(pois_ppc["variance", ] <= obs_stats["variance"])
+mean(nb_ppc["variance", ] <= obs_stats["variance"])
+```
+r$> mean(pois_ppc["variance", ] <= obs_stats["variance"])
+    mean(nb_ppc["variance", ] <= obs_stats["variance"])
+[1] 0.09
+[1] 0.052
+
+p_lower for maximum
+```{r}
+mean(pois_ppc["max", ] <= obs_stats["max"])
+mean(nb_ppc["max", ] <= obs_stats["max"])
+```
+r$> mean(pois_ppc["max", ] <= obs_stats["max"])
+    mean(nb_ppc["max", ] <= obs_stats["max"])
+[1] 0.284
+[1] 0.138
+Poisson does better at predicting max vals <= observed max values
+
+**Caveat**
+
+The poisson+bym2 model doesn't perfectly fit the data. For example the 8+ category is still overpredicted, and the variance 
+is higher than observed. So I wouldnt claim that the PPC demonstrates perfect fit.
+
+Rather, the evidence says that Poisson+BYM2 has less predictive dispersion/misfit than NB+BYM2, while neither model is a perfect 
+description of the count distribution.
+
+```{r}
+
+# extract fixed-effect posterior summary
+irr_table <- poisson_bym2_2$summary.fixed %>%
+  as.data.frame() %>%
+  rownames_to_column("Variable") %>%
+  filter(Variable != "(Intercept)") %>%
+  transmute(
+    Variable = Variable,
+    Beta = mean,
+    Beta_lower = `0.025quant`,
+    Beta_upper = `0.975quant`,
+    IRR = exp(mean),
+    IRR_lower = exp(`0.025quant`),
+    IRR_upper = exp(`0.975quant`)
+  ) %>%
+  mutate(
+    across(where(is.numeric), ~ round(.x, 3))
+  )
+
+print(irr_table)
+```
+
+>     print(irr_table)
+             Variable   Beta Beta_lower Beta_upper   IRR IRR_lower IRR_upper
+1               BINGE  0.069     -0.055      0.191 1.071     0.946     1.210
+2            CSMOKING  0.091     -0.028      0.211 1.096     0.972     1.234
+3               SLEEP  0.016     -0.086      0.119 1.016     0.918     1.126
+4             CHECKUP  0.070     -0.047      0.185 1.072     0.954     1.203
+5         log_bus_vac  0.021     -0.042      0.083 1.021     0.959     1.087
+6           activ_any -0.023     -0.073      0.026 0.977     0.930     1.026
+7  log_TotalPop18plus  0.176      0.116      0.237 1.193     1.123     1.267
+8             low_inc -0.036     -0.120      0.048 0.965     0.887     1.049
+9            high_inc -0.172     -0.290     -0.053 0.842     0.749     0.948
+10        log_ams_bus -0.296     -0.365     -0.226 0.744     0.694     0.798
+
+### Get spatial mapping results
+
+#### Posterior mean of spatial effect and Exceedence Probability
+
+```{r}
+n <- length(unique(gdf$geoid))
+
+# extract the posterior mean of the first n rows (the combined effect)
+combined_re_mean <- poisson_bym2_2$summary.random[[1]]$mean[1:n]
+
+# exponentiate it to get the multiplier as requested
+exp_spatial_effect <- exp(combined_re_mean)
+
+gdf$spatial_mult <- exp_spatial_effect
+```
+
+Check to make sure im getting the right spatial mults
+```{r}
+# Number of unique spatial tracts
+n <- length(unique(gdf$spatial_id))
+
+# Explicitly extract the BYM2 random effect
+re_summary <- poisson_bym2_2$summary.random$spatial_id
+
+# Verify the expected 2n structure
+stopifnot(nrow(re_summary) == 2 * n)
+
+# Extract posterior means of the combined effect
+#combined_re_mean <- re_summary$mean[seq_len(n)]
+
+# Exponentiate to obtain relative-rate multipliers
+#exp_spatial_effect_1 <- exp(combined_re_mean)
+```
+
+```{r}
+n <- length(unique(gdf$spatial_id))
+
+# Posterior mean multiplier for the combined BYM2 effect
+spatial_multiplier_mean <- vapply(
+  seq_len(n),
+  function(i) {
+    INLA::inla.emarginal(
+      function(x) exp(x),
+      poisson_bym2_2$marginals.random$spatial_id[[i]]
+    )
+  },
+  numeric(1)
+)
+
+# Attach to the spatial data
+gdf$spatial_mult_mean <- spatial_multiplier_mean
+```
+
+```{r}
+threshold <- log(1.5)
+
+# Extract marginal distributions for the BYM2 random effect
+spatial_marginals <- poisson_bym2_2$marginals.random$spatial_id
+
+# Calculate P(exp(effect) > 1.5) for each tract
+exceed_prob <- vapply(seq_len(n), function(i) {
+  1 - INLA::inla.pmarginal(
+    threshold,
+    spatial_marginals[[i]]
+  )
+}, numeric(1))
+
+# Attach probabilities to the spatial data
+gdf$exceed_prob_1.5 <- exceed_prob
+```
+
+
+```{r}
+# Number of tracts
+n <- length(unique(gdf$spatial_id))
+
+# Extract the marginal distributions
+spatial_marginals <- poisson_bym2_2$marginals.random$spatial_id
+
+# Calculate the median posterior relative-rate multiplier
+spatial_multiplier_median <- vapply(seq_len(n), function(i) {
+  median_log_effect <- INLA::inla.qmarginal(
+    0.5,
+    spatial_marginals[[i]]
+  )
+
+  exp(median_log_effect)
+}, numeric(1))
+
+# Attach to your spatial data
+gdf$spatial_multiplier_median <- spatial_multiplier_median
+```
+
+Add spat mult sd
+```{r}
+# Posterior SD of the multiplier
+n <- length(unique(gdf$spatial_id))
+spatial_multiplier_sd <- vapply(
+  seq_len(n),
+  function(i) {
+    marginal <- poisson_bym2_2$marginals.random$spatial_id[[i]]
+
+    mean_multiplier <- INLA::inla.emarginal(
+      function(x) exp(x),
+      marginal
+    )
+
+    second_moment <- INLA::inla.emarginal(
+      function(x) exp(2 * x),
+      marginal
+    )
+
+    sqrt(max(0, second_moment - mean_multiplier^2))
+  },
+  numeric(1)
+)
+```

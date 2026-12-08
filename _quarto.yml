@@ -2,12 +2,19 @@ project:
   type: website
   render:
     - index.qmd
+    - appendix.ipynb
   resources:
     - images/
     - maps/
 
 website:
   title: "Virginia HD-THC Retailer Analysis"
+  navbar:
+    left:
+      - href: index.qmd
+        text: Main Analysis
+      - href: appendix.ipynb
+        text: Technical Appendix
 
 format:
   html:
